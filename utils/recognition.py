@@ -57,8 +57,17 @@ def segment_digits(image):
     digit_contours = []
     for cnt in contours:
         x, y, w, h = cv2.boundingRect(cnt)
-        # Lọc noise (quá nhỏ)
-        if w > 5 and h > 10:
+        
+        # Lọc noise và contours không hợp lệ
+        # - Kích thước tối thiểu
+        # - Tỷ lệ khung hình hợp lý (không quá méo)
+        # - Diện tích đủ lớn
+        aspect_ratio = h / w if w > 0 else 0
+        area = w * h
+        
+        if (w >= 5 and h >= 10 and 
+            0.5 <= aspect_ratio <= 5.0 and 
+            area >= 50):
             digit_contours.append((x, y, w, h))
     
     # Sắp xếp từ trái sang phải
@@ -72,7 +81,16 @@ def segment_digits(image):
         x1, y1 = max(0, x - pad), max(0, y - pad)
         x2, y2 = min(binary.shape[1], x + w + pad), min(binary.shape[0], y + h + pad)
         
+        # Kiểm tra tính hợp lệ của bounding box
+        if x2 <= x1 or y2 <= y1:
+            continue
+            
         digit_img = binary[y1:y2, x1:x2]
+        
+        # Kiểm tra kích thước ảnh
+        if digit_img.size == 0 or digit_img.shape[0] < 3 or digit_img.shape[1] < 3:
+            continue
+            
         digits.append({
             'image': digit_img,
             'bbox': (x, y, w, h)
@@ -84,18 +102,35 @@ def prepare_digit_for_model(digit_img):
     """
     Chuẩn bị ảnh chữ số đơn lẻ cho model (28x28)
     """
+    # Kiểm tra ảnh đầu vào
+    if digit_img.size == 0 or digit_img.shape[0] < 1 or digit_img.shape[1] < 1:
+        # Trả về ảnh trắng nếu không hợp lệ
+        canvas = np.zeros((28, 28), dtype=np.uint8)
+        canvas = canvas.astype('float32') / 255.0
+        return canvas.reshape(1, 28, 28, 1)
+    
     # Resize về 28x28 giữ nguyên aspect ratio
     h, w = digit_img.shape
     
-    # Tính tỷ lệ
+    # Tính tỷ lệ với validation
     if h > w:
         new_h = 20
-        new_w = int(w * (20 / h))
+        new_w = max(1, int(w * (20 / h)))  # Đảm bảo >= 1
     else:
         new_w = 20
-        new_h = int(h * (20 / w))
+        new_h = max(1, int(h * (20 / w)))  # Đảm bảo >= 1
     
-    resized = cv2.resize(digit_img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    # Đảm bảo kích thước hợp lệ
+    new_w = max(1, min(20, new_w))
+    new_h = max(1, min(20, new_h))
+    
+    try:
+        resized = cv2.resize(digit_img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    except cv2.error as e:
+        # Nếu vẫn lỗi, return ảnh trắng
+        canvas = np.zeros((28, 28), dtype=np.uint8)
+        canvas = canvas.astype('float32') / 255.0
+        return canvas.reshape(1, 28, 28, 1)
     
     # Tạo canvas 28x28
     canvas = np.zeros((28, 28), dtype=np.uint8)

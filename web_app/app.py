@@ -61,6 +61,16 @@ def recognize():
         
         result = recognize_digit_sequence(image, model)
         
+        # Kiểm tra kết quả
+        if result['num_digits'] == 0:
+            return jsonify({
+                'error': 'Không tìm thấy chữ số trong ảnh. Vui lòng:\n'
+                         '- Viết số rõ ràng hơn, đậm hơn\n'
+                         '- Chụp ảnh với ánh sáng tốt hơn\n'
+                         '- Đảm bảo nền sáng, chữ đen\n'
+                         '- Các số cách nhau rõ ràng'
+            }), 400
+        
         # Visualize
         vis_img = visualize_recognition(image, result)
         
@@ -84,8 +94,12 @@ def recognize():
             'visualization': vis_base64
         })
     
+    except cv2.error as e:
+        return jsonify({
+            'error': 'Lỗi xử lý ảnh. Vui lòng thử ảnh khác có chất lượng tốt hơn.'
+        }), 500
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': f'Lỗi: {str(e)}'}), 500
 
 @app.route('/test_samples')
 def test_samples():
